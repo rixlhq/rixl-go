@@ -16,6 +16,10 @@ import (
 	oapiCodegenParamsPkg "github.com/rixlhq/rixl-go/sdk/runtime/params"
 )
 
+type GenerateSubtitlesJSONRequestBody = any
+
+type GenerateSubtitleTranslationsJSONRequestBody = any
+
 type CreateSubtitleUploadJSONRequestBody = any
 
 // RequestEditorFn is the function signature for the RequestEditor callback function.
@@ -116,8 +120,14 @@ func (c *Client) applyEditors(ctx context.Context, req *http.Request, additional
 type ClientInterface interface {
 	// DeleteAllSubtitles makes a DELETE request to /media/v1/projects/{project_id}/videos/{video_id}/subtitles
 	DeleteAllSubtitles(ctx context.Context, projectId string, videoId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// GenerateSubtitlesWithBody makes a POST request to /media/v1/projects/{project_id}/videos/{video_id}/subtitles/generate
+	GenerateSubtitlesWithBody(ctx context.Context, projectId string, videoId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	GenerateSubtitles(ctx context.Context, projectId string, videoId string, body GenerateSubtitlesJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 	// DeleteSubtitlesByLanguage makes a DELETE request to /media/v1/projects/{project_id}/videos/{video_id}/subtitles/language/{language_code}
 	DeleteSubtitlesByLanguage(ctx context.Context, projectId string, videoId string, languageCode string, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// GenerateSubtitleTranslationsWithBody makes a POST request to /media/v1/projects/{project_id}/videos/{video_id}/subtitles/translate
+	GenerateSubtitleTranslationsWithBody(ctx context.Context, projectId string, videoId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	GenerateSubtitleTranslations(ctx context.Context, projectId string, videoId string, body GenerateSubtitleTranslationsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 	// CreateSubtitleUploadWithBody makes a POST request to /media/v1/projects/{project_id}/videos/{video_id}/subtitles/upload
 	CreateSubtitleUploadWithBody(ctx context.Context, projectId string, videoId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 	CreateSubtitleUpload(ctx context.Context, projectId string, videoId string, body CreateSubtitleUploadJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -141,10 +151,64 @@ func (c *Client) DeleteAllSubtitles(ctx context.Context, projectId string, video
 	return c.Client.Do(req)
 }
 
+// GenerateSubtitlesWithBody makes a POST request to /media/v1/projects/{project_id}/videos/{video_id}/subtitles/generate
+// GenerateSubtitles
+func (c *Client) GenerateSubtitlesWithBody(ctx context.Context, projectId string, videoId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGenerateSubtitlesRequestWithBody(c.Server, projectId, videoId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GenerateSubtitles makes a POST request to /media/v1/projects/{project_id}/videos/{video_id}/subtitles/generate with application/json body
+func (c *Client) GenerateSubtitles(ctx context.Context, projectId string, videoId string, body GenerateSubtitlesJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGenerateSubtitlesRequest(c.Server, projectId, videoId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // DeleteSubtitlesByLanguage makes a DELETE request to /media/v1/projects/{project_id}/videos/{video_id}/subtitles/language/{language_code}
 // DeleteSubtitlesByLanguage
 func (c *Client) DeleteSubtitlesByLanguage(ctx context.Context, projectId string, videoId string, languageCode string, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewDeleteSubtitlesByLanguageRequest(c.Server, projectId, videoId, languageCode)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GenerateSubtitleTranslationsWithBody makes a POST request to /media/v1/projects/{project_id}/videos/{video_id}/subtitles/translate
+// GenerateSubtitleTranslations
+func (c *Client) GenerateSubtitleTranslationsWithBody(ctx context.Context, projectId string, videoId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGenerateSubtitleTranslationsRequestWithBody(c.Server, projectId, videoId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GenerateSubtitleTranslations makes a POST request to /media/v1/projects/{project_id}/videos/{video_id}/subtitles/translate with application/json body
+func (c *Client) GenerateSubtitleTranslations(ctx context.Context, projectId string, videoId string, body GenerateSubtitleTranslationsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGenerateSubtitleTranslationsRequest(c.Server, projectId, videoId, body)
 	if err != nil {
 		return nil, err
 	}
@@ -249,6 +313,58 @@ func NewDeleteAllSubtitlesRequest(server string, projectId string, videoId strin
 	return req, nil
 }
 
+// NewGenerateSubtitlesRequest creates a POST request for /media/v1/projects/{project_id}/videos/{video_id}/subtitles/generate with application/json body
+func NewGenerateSubtitlesRequest(server string, projectId string, videoId string, body GenerateSubtitlesJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewGenerateSubtitlesRequestWithBody(server, projectId, videoId, "application/json", bodyReader)
+}
+
+// NewGenerateSubtitlesRequestWithBody creates a POST request for /media/v1/projects/{project_id}/videos/{video_id}/subtitles/generate with any body
+func NewGenerateSubtitlesRequestWithBody(server string, projectId string, videoId string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+	pathParam0, err = oapiCodegenParamsPkg.StyleParameter("project_id", projectId, oapiCodegenParamsPkg.ParameterOptions{Style: "simple", ParamLocation: oapiCodegenParamsPkg.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", AllowReserved: false})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+	pathParam1, err = oapiCodegenParamsPkg.StyleParameter("video_id", videoId, oapiCodegenParamsPkg.ParameterOptions{Style: "simple", ParamLocation: oapiCodegenParamsPkg.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", AllowReserved: false})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/media/v1/projects/%s/videos/%s/subtitles/generate", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	reqURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", reqURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewDeleteSubtitlesByLanguageRequest creates a DELETE request for /media/v1/projects/{project_id}/videos/{video_id}/subtitles/language/{language_code}
 func NewDeleteSubtitlesByLanguageRequest(server string, projectId string, videoId string, languageCode string) (*http.Request, error) {
 	var err error
@@ -290,6 +406,58 @@ func NewDeleteSubtitlesByLanguageRequest(server string, projectId string, videoI
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewGenerateSubtitleTranslationsRequest creates a POST request for /media/v1/projects/{project_id}/videos/{video_id}/subtitles/translate with application/json body
+func NewGenerateSubtitleTranslationsRequest(server string, projectId string, videoId string, body GenerateSubtitleTranslationsJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewGenerateSubtitleTranslationsRequestWithBody(server, projectId, videoId, "application/json", bodyReader)
+}
+
+// NewGenerateSubtitleTranslationsRequestWithBody creates a POST request for /media/v1/projects/{project_id}/videos/{video_id}/subtitles/translate with any body
+func NewGenerateSubtitleTranslationsRequestWithBody(server string, projectId string, videoId string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+	pathParam0, err = oapiCodegenParamsPkg.StyleParameter("project_id", projectId, oapiCodegenParamsPkg.ParameterOptions{Style: "simple", ParamLocation: oapiCodegenParamsPkg.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", AllowReserved: false})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+	pathParam1, err = oapiCodegenParamsPkg.StyleParameter("video_id", videoId, oapiCodegenParamsPkg.ParameterOptions{Style: "simple", ParamLocation: oapiCodegenParamsPkg.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", AllowReserved: false})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/media/v1/projects/%s/videos/%s/subtitles/translate", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	reqURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", reqURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -485,12 +653,78 @@ func (c *SimpleClient) DeleteAllSubtitles(ctx context.Context, projectId string,
 	}
 }
 
+// GenerateSubtitles makes a POST request to /media/v1/projects/{project_id}/videos/{video_id}/subtitles/generate and returns the parsed response.
+// GenerateSubtitles
+// On success, returns the response body. On HTTP error, returns *ClientHttpError[models.Error].
+func (c *SimpleClient) GenerateSubtitles(ctx context.Context, projectId string, videoId string, body GenerateSubtitlesJSONRequestBody, reqEditors ...RequestEditorFn) (models.GoogleProtobufEmpty, error) {
+	var result models.GoogleProtobufEmpty
+	resp, err := c.Client.GenerateSubtitles(ctx, projectId, videoId, body, reqEditors...)
+	if err != nil {
+		return result, err
+	}
+	defer resp.Body.Close()
+
+	rawBody, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return result, err
+	}
+
+	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
+		if err := json.Unmarshal(rawBody, &result); err != nil {
+			return result, err
+		}
+		return result, nil
+	}
+
+	// Parse error response
+	var errBody models.Error
+	_ = json.Unmarshal(rawBody, &errBody) // Best effort parse
+	return result, &ClientHttpError[models.Error]{
+		StatusCode: resp.StatusCode,
+		Body:       errBody,
+		RawBody:    rawBody,
+	}
+}
+
 // DeleteSubtitlesByLanguage makes a DELETE request to /media/v1/projects/{project_id}/videos/{video_id}/subtitles/language/{language_code} and returns the parsed response.
 // DeleteSubtitlesByLanguage
 // On success, returns the response body. On HTTP error, returns *ClientHttpError[models.Error].
 func (c *SimpleClient) DeleteSubtitlesByLanguage(ctx context.Context, projectId string, videoId string, languageCode string, reqEditors ...RequestEditorFn) (models.GoogleProtobufEmpty, error) {
 	var result models.GoogleProtobufEmpty
 	resp, err := c.Client.DeleteSubtitlesByLanguage(ctx, projectId, videoId, languageCode, reqEditors...)
+	if err != nil {
+		return result, err
+	}
+	defer resp.Body.Close()
+
+	rawBody, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return result, err
+	}
+
+	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
+		if err := json.Unmarshal(rawBody, &result); err != nil {
+			return result, err
+		}
+		return result, nil
+	}
+
+	// Parse error response
+	var errBody models.Error
+	_ = json.Unmarshal(rawBody, &errBody) // Best effort parse
+	return result, &ClientHttpError[models.Error]{
+		StatusCode: resp.StatusCode,
+		Body:       errBody,
+		RawBody:    rawBody,
+	}
+}
+
+// GenerateSubtitleTranslations makes a POST request to /media/v1/projects/{project_id}/videos/{video_id}/subtitles/translate and returns the parsed response.
+// GenerateSubtitleTranslations
+// On success, returns the response body. On HTTP error, returns *ClientHttpError[models.Error].
+func (c *SimpleClient) GenerateSubtitleTranslations(ctx context.Context, projectId string, videoId string, body GenerateSubtitleTranslationsJSONRequestBody, reqEditors ...RequestEditorFn) (models.GoogleProtobufEmpty, error) {
+	var result models.GoogleProtobufEmpty
+	resp, err := c.Client.GenerateSubtitleTranslations(ctx, projectId, videoId, body, reqEditors...)
 	if err != nil {
 		return result, err
 	}

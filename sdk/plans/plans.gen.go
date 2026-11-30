@@ -111,6 +111,8 @@ func (c *Client) applyEditors(ctx context.Context, req *http.Request, additional
 
 // ClientInterface is the interface specification for the client.
 type ClientInterface interface {
+	// GetEntitlements makes a GET request to /billing/v1/entitlements
+	GetEntitlements(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 	// ListPlans makes a GET request to /billing/v1/plans
 	ListPlans(ctx context.Context, params *ListPlansParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 	// GetPlan makes a GET request to /billing/v1/plans/{plan_id}
@@ -125,6 +127,20 @@ type ListPlansParams struct {
 	Interval *string `form:"interval" json:"interval"`
 	// free (optional)
 	Free *string `form:"free" json:"free"`
+}
+
+// GetEntitlements makes a GET request to /billing/v1/entitlements
+// GetEntitlements
+func (c *Client) GetEntitlements(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetEntitlementsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
 }
 
 // ListPlans makes a GET request to /billing/v1/plans
@@ -153,6 +169,33 @@ func (c *Client) GetPlan(ctx context.Context, planId string, reqEditors ...Reque
 		return nil, err
 	}
 	return c.Client.Do(req)
+}
+
+// NewGetEntitlementsRequest creates a GET request for /billing/v1/entitlements
+func NewGetEntitlementsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/billing/v1/entitlements")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	reqURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", reqURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
 }
 
 // NewListPlansRequest creates a GET request for /billing/v1/plans
@@ -285,6 +328,39 @@ func NewSimpleClient(server string, opts ...ClientOption) (*SimpleClient, error)
 		return nil, err
 	}
 	return &SimpleClient{Client: inner}, nil
+}
+
+// GetEntitlements makes a GET request to /billing/v1/entitlements and returns the parsed response.
+// GetEntitlements
+// On success, returns the response body. On HTTP error, returns *ClientHttpError[models.Error].
+func (c *SimpleClient) GetEntitlements(ctx context.Context, reqEditors ...RequestEditorFn) (models.BillingV1PlanEntitlements, error) {
+	var result models.BillingV1PlanEntitlements
+	resp, err := c.Client.GetEntitlements(ctx, reqEditors...)
+	if err != nil {
+		return result, err
+	}
+	defer resp.Body.Close()
+
+	rawBody, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return result, err
+	}
+
+	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
+		if err := json.Unmarshal(rawBody, &result); err != nil {
+			return result, err
+		}
+		return result, nil
+	}
+
+	// Parse error response
+	var errBody models.Error
+	_ = json.Unmarshal(rawBody, &errBody) // Best effort parse
+	return result, &ClientHttpError[models.Error]{
+		StatusCode: resp.StatusCode,
+		Body:       errBody,
+		RawBody:    rawBody,
+	}
 }
 
 // ListPlans makes a GET request to /billing/v1/plans and returns the parsed response.

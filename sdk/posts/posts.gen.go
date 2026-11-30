@@ -140,6 +140,8 @@ type ClientInterface interface {
 	DeletePost(ctx context.Context, projectId string, postId string, params *DeletePostParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 	// GetPost makes a GET request to /posts/v1/projects/{project_id}/posts/{post_id}
 	GetPost(ctx context.Context, projectId string, postId string, params *GetPostParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// RenewPostUpload makes a POST request to /posts/v1/projects/{project_id}/posts/{post_id}/upload/renew
+	RenewPostUpload(ctx context.Context, projectId string, postId string, reqEditors ...RequestEditorFn) (*http.Response, error)
 }
 
 // ListPosts3Params defines parameters for ListPosts3.
@@ -370,6 +372,20 @@ func (c *Client) DeletePost(ctx context.Context, projectId string, postId string
 // GetPost
 func (c *Client) GetPost(ctx context.Context, projectId string, postId string, params *GetPostParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetPostRequest(c.Server, projectId, postId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RenewPostUpload makes a POST request to /posts/v1/projects/{project_id}/posts/{post_id}/upload/renew
+// RenewPostUpload
+func (c *Client) RenewPostUpload(ctx context.Context, projectId string, postId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRenewPostUploadRequest(c.Server, projectId, postId)
 	if err != nil {
 		return nil, err
 	}
@@ -1077,6 +1093,45 @@ func NewGetPostRequest(server string, projectId string, postId string, params *G
 	return req, nil
 }
 
+// NewRenewPostUploadRequest creates a POST request for /posts/v1/projects/{project_id}/posts/{post_id}/upload/renew
+func NewRenewPostUploadRequest(server string, projectId string, postId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+	pathParam0, err = oapiCodegenParamsPkg.StyleParameter("project_id", projectId, oapiCodegenParamsPkg.ParameterOptions{Style: "simple", ParamLocation: oapiCodegenParamsPkg.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", AllowReserved: false})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+	pathParam1, err = oapiCodegenParamsPkg.StyleParameter("post_id", postId, oapiCodegenParamsPkg.ParameterOptions{Style: "simple", ParamLocation: oapiCodegenParamsPkg.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", AllowReserved: false})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/posts/v1/projects/%s/posts/%s/upload/renew", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	reqURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", reqURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // ClientHttpError represents an HTTP error response.
 // The type parameter E is the type of the parsed error body.
 type ClientHttpError[E any] struct {
@@ -1441,6 +1496,39 @@ func (c *SimpleClient) DeletePost(ctx context.Context, projectId string, postId 
 func (c *SimpleClient) GetPost(ctx context.Context, projectId string, postId string, params *GetPostParams, reqEditors ...RequestEditorFn) (models.PostsV1GetPostResponse, error) {
 	var result models.PostsV1GetPostResponse
 	resp, err := c.Client.GetPost(ctx, projectId, postId, params, reqEditors...)
+	if err != nil {
+		return result, err
+	}
+	defer resp.Body.Close()
+
+	rawBody, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return result, err
+	}
+
+	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
+		if err := json.Unmarshal(rawBody, &result); err != nil {
+			return result, err
+		}
+		return result, nil
+	}
+
+	// Parse error response
+	var errBody models.Error
+	_ = json.Unmarshal(rawBody, &errBody) // Best effort parse
+	return result, &ClientHttpError[models.Error]{
+		StatusCode: resp.StatusCode,
+		Body:       errBody,
+		RawBody:    rawBody,
+	}
+}
+
+// RenewPostUpload makes a POST request to /posts/v1/projects/{project_id}/posts/{post_id}/upload/renew and returns the parsed response.
+// RenewPostUpload
+// On success, returns the response body. On HTTP error, returns *ClientHttpError[models.Error].
+func (c *SimpleClient) RenewPostUpload(ctx context.Context, projectId string, postId string, reqEditors ...RequestEditorFn) (models.PostsV1PostUpload, error) {
+	var result models.PostsV1PostUpload
+	resp, err := c.Client.RenewPostUpload(ctx, projectId, postId, reqEditors...)
 	if err != nil {
 		return result, err
 	}

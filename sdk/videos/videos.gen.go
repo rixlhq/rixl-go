@@ -123,6 +123,8 @@ type ClientInterface interface {
 	CreateVideoUpload(ctx context.Context, projectId string, params *CreateVideoUploadParams, body CreateVideoUploadJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 	// DeleteVideo makes a DELETE request to /media/v1/projects/{project_id}/videos/{video_id}
 	DeleteVideo(ctx context.Context, projectId string, videoId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// RenewVideoUpload makes a POST request to /media/v1/projects/{project_id}/videos/{video_id}/upload/renew
+	RenewVideoUpload(ctx context.Context, projectId string, videoId string, reqEditors ...RequestEditorFn) (*http.Response, error)
 	// UpdateVideoVisibilityWithBody makes a PATCH request to /media/v1/projects/{project_id}/videos/{video_id}/visibility
 	UpdateVideoVisibilityWithBody(ctx context.Context, projectId string, videoId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 	UpdateVideoVisibility(ctx context.Context, projectId string, videoId string, body UpdateVideoVisibilityJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -193,6 +195,20 @@ func (c *Client) CreateVideoUpload(ctx context.Context, projectId string, params
 // DeleteVideo
 func (c *Client) DeleteVideo(ctx context.Context, projectId string, videoId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewDeleteVideoRequest(c.Server, projectId, videoId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RenewVideoUpload makes a POST request to /media/v1/projects/{project_id}/videos/{video_id}/upload/renew
+// RenewVideoUpload
+func (c *Client) RenewVideoUpload(ctx context.Context, projectId string, videoId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRenewVideoUploadRequest(c.Server, projectId, videoId)
 	if err != nil {
 		return nil, err
 	}
@@ -430,6 +446,45 @@ func NewDeleteVideoRequest(server string, projectId string, videoId string) (*ht
 	return req, nil
 }
 
+// NewRenewVideoUploadRequest creates a POST request for /media/v1/projects/{project_id}/videos/{video_id}/upload/renew
+func NewRenewVideoUploadRequest(server string, projectId string, videoId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+	pathParam0, err = oapiCodegenParamsPkg.StyleParameter("project_id", projectId, oapiCodegenParamsPkg.ParameterOptions{Style: "simple", ParamLocation: oapiCodegenParamsPkg.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", AllowReserved: false})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+	pathParam1, err = oapiCodegenParamsPkg.StyleParameter("video_id", videoId, oapiCodegenParamsPkg.ParameterOptions{Style: "simple", ParamLocation: oapiCodegenParamsPkg.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", AllowReserved: false})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/media/v1/projects/%s/videos/%s/upload/renew", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	reqURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", reqURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewUpdateVideoVisibilityRequest creates a PATCH request for /media/v1/projects/{project_id}/videos/{video_id}/visibility with application/json body
 func NewUpdateVideoVisibilityRequest(server string, projectId string, videoId string, body UpdateVideoVisibilityJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -615,6 +670,39 @@ func (c *SimpleClient) CreateVideoUpload(ctx context.Context, projectId string, 
 func (c *SimpleClient) DeleteVideo(ctx context.Context, projectId string, videoId string, reqEditors ...RequestEditorFn) (models.GoogleProtobufEmpty, error) {
 	var result models.GoogleProtobufEmpty
 	resp, err := c.Client.DeleteVideo(ctx, projectId, videoId, reqEditors...)
+	if err != nil {
+		return result, err
+	}
+	defer resp.Body.Close()
+
+	rawBody, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return result, err
+	}
+
+	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
+		if err := json.Unmarshal(rawBody, &result); err != nil {
+			return result, err
+		}
+		return result, nil
+	}
+
+	// Parse error response
+	var errBody models.Error
+	_ = json.Unmarshal(rawBody, &errBody) // Best effort parse
+	return result, &ClientHttpError[models.Error]{
+		StatusCode: resp.StatusCode,
+		Body:       errBody,
+		RawBody:    rawBody,
+	}
+}
+
+// RenewVideoUpload makes a POST request to /media/v1/projects/{project_id}/videos/{video_id}/upload/renew and returns the parsed response.
+// RenewVideoUpload
+// On success, returns the response body. On HTTP error, returns *ClientHttpError[models.Error].
+func (c *SimpleClient) RenewVideoUpload(ctx context.Context, projectId string, videoId string, reqEditors ...RequestEditorFn) (models.VideosV1VideoUpload, error) {
+	var result models.VideosV1VideoUpload
+	resp, err := c.Client.RenewVideoUpload(ctx, projectId, videoId, reqEditors...)
 	if err != nil {
 		return result, err
 	}

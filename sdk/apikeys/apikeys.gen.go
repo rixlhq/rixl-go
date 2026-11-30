@@ -20,6 +20,8 @@ type CreateApiKeyJSONRequestBody = any
 
 type UpdateApiKeyJSONRequestBody = any
 
+type RotateApiKeyJSONRequestBody = any
+
 // RequestEditorFn is the function signature for the RequestEditor callback function.
 type RequestEditorFn func(ctx context.Context, req *http.Request) error
 
@@ -126,8 +128,9 @@ type ClientInterface interface {
 	// UpdateApiKeyWithBody makes a PATCH request to /organizations/{org_id}/api-keys/v1/{key_id}
 	UpdateApiKeyWithBody(ctx context.Context, orgId string, keyId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 	UpdateApiKey(ctx context.Context, orgId string, keyId string, body UpdateApiKeyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
-	// RotateApiKey makes a POST request to /organizations/{org_id}/api-keys/v1/{key_id}/rotate
-	RotateApiKey(ctx context.Context, orgId string, keyId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// RotateApiKeyWithBody makes a POST request to /organizations/{org_id}/api-keys/v1/{key_id}/rotate
+	RotateApiKeyWithBody(ctx context.Context, orgId string, keyId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	RotateApiKey(ctx context.Context, orgId string, keyId string, body RotateApiKeyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 }
 
 // ListApiKeysParams defines parameters for ListApiKeys.
@@ -220,10 +223,23 @@ func (c *Client) UpdateApiKey(ctx context.Context, orgId string, keyId string, b
 	return c.Client.Do(req)
 }
 
-// RotateApiKey makes a POST request to /organizations/{org_id}/api-keys/v1/{key_id}/rotate
+// RotateApiKeyWithBody makes a POST request to /organizations/{org_id}/api-keys/v1/{key_id}/rotate
 // RotateApiKey
-func (c *Client) RotateApiKey(ctx context.Context, orgId string, keyId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewRotateApiKeyRequest(c.Server, orgId, keyId)
+func (c *Client) RotateApiKeyWithBody(ctx context.Context, orgId string, keyId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRotateApiKeyRequestWithBody(c.Server, orgId, keyId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RotateApiKey makes a POST request to /organizations/{org_id}/api-keys/v1/{key_id}/rotate with application/json body
+func (c *Client) RotateApiKey(ctx context.Context, orgId string, keyId string, body RotateApiKeyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRotateApiKeyRequest(c.Server, orgId, keyId, body)
 	if err != nil {
 		return nil, err
 	}
@@ -435,8 +451,19 @@ func NewUpdateApiKeyRequestWithBody(server string, orgId string, keyId string, c
 	return req, nil
 }
 
-// NewRotateApiKeyRequest creates a POST request for /organizations/{org_id}/api-keys/v1/{key_id}/rotate
-func NewRotateApiKeyRequest(server string, orgId string, keyId string) (*http.Request, error) {
+// NewRotateApiKeyRequest creates a POST request for /organizations/{org_id}/api-keys/v1/{key_id}/rotate with application/json body
+func NewRotateApiKeyRequest(server string, orgId string, keyId string, body RotateApiKeyJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewRotateApiKeyRequestWithBody(server, orgId, keyId, "application/json", bodyReader)
+}
+
+// NewRotateApiKeyRequestWithBody creates a POST request for /organizations/{org_id}/api-keys/v1/{key_id}/rotate with any body
+func NewRotateApiKeyRequestWithBody(server string, orgId string, keyId string, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -466,10 +493,12 @@ func NewRotateApiKeyRequest(server string, orgId string, keyId string) (*http.Re
 		return nil, err
 	}
 
-	req, err := http.NewRequest("POST", reqURL.String(), nil)
+	req, err := http.NewRequest("POST", reqURL.String(), body)
 	if err != nil {
 		return nil, err
 	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -637,9 +666,9 @@ func (c *SimpleClient) UpdateApiKey(ctx context.Context, orgId string, keyId str
 // RotateApiKey makes a POST request to /organizations/{org_id}/api-keys/v1/{key_id}/rotate and returns the parsed response.
 // RotateApiKey
 // On success, returns the response body. On HTTP error, returns *ClientHttpError[models.Error].
-func (c *SimpleClient) RotateApiKey(ctx context.Context, orgId string, keyId string, reqEditors ...RequestEditorFn) (models.ApikeysV1RotateAPIKeyResponse, error) {
+func (c *SimpleClient) RotateApiKey(ctx context.Context, orgId string, keyId string, body RotateApiKeyJSONRequestBody, reqEditors ...RequestEditorFn) (models.ApikeysV1RotateAPIKeyResponse, error) {
 	var result models.ApikeysV1RotateAPIKeyResponse
-	resp, err := c.Client.RotateApiKey(ctx, orgId, keyId, reqEditors...)
+	resp, err := c.Client.RotateApiKey(ctx, orgId, keyId, body, reqEditors...)
 	if err != nil {
 		return result, err
 	}

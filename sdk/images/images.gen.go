@@ -125,6 +125,8 @@ type ClientInterface interface {
 	CreateImageUpload(ctx context.Context, projectId string, body CreateImageUploadJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 	// DeleteImage makes a DELETE request to /media/v1/projects/{project_id}/images/{image_id}
 	DeleteImage(ctx context.Context, projectId string, imageId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// RenewImageUpload makes a POST request to /media/v1/projects/{project_id}/images/{image_id}/upload/renew
+	RenewImageUpload(ctx context.Context, projectId string, imageId string, reqEditors ...RequestEditorFn) (*http.Response, error)
 	// UpdateImageVisibilityWithBody makes a PATCH request to /media/v1/projects/{project_id}/images/{image_id}/visibility
 	UpdateImageVisibilityWithBody(ctx context.Context, projectId string, imageId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 	UpdateImageVisibility(ctx context.Context, projectId string, imageId string, body UpdateImageVisibilityJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -201,6 +203,20 @@ func (c *Client) CreateImageUpload(ctx context.Context, projectId string, body C
 // DeleteImage
 func (c *Client) DeleteImage(ctx context.Context, projectId string, imageId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewDeleteImageRequest(c.Server, projectId, imageId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RenewImageUpload makes a POST request to /media/v1/projects/{project_id}/images/{image_id}/upload/renew
+// RenewImageUpload
+func (c *Client) RenewImageUpload(ctx context.Context, projectId string, imageId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRenewImageUploadRequest(c.Server, projectId, imageId)
 	if err != nil {
 		return nil, err
 	}
@@ -446,6 +462,45 @@ func NewDeleteImageRequest(server string, projectId string, imageId string) (*ht
 	return req, nil
 }
 
+// NewRenewImageUploadRequest creates a POST request for /media/v1/projects/{project_id}/images/{image_id}/upload/renew
+func NewRenewImageUploadRequest(server string, projectId string, imageId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+	pathParam0, err = oapiCodegenParamsPkg.StyleParameter("project_id", projectId, oapiCodegenParamsPkg.ParameterOptions{Style: "simple", ParamLocation: oapiCodegenParamsPkg.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", AllowReserved: false})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+	pathParam1, err = oapiCodegenParamsPkg.StyleParameter("image_id", imageId, oapiCodegenParamsPkg.ParameterOptions{Style: "simple", ParamLocation: oapiCodegenParamsPkg.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", AllowReserved: false})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/media/v1/projects/%s/images/%s/upload/renew", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	reqURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", reqURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewUpdateImageVisibilityRequest creates a PATCH request for /media/v1/projects/{project_id}/images/{image_id}/visibility with application/json body
 func NewUpdateImageVisibilityRequest(server string, projectId string, imageId string, body UpdateImageVisibilityJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -631,6 +686,39 @@ func (c *SimpleClient) CreateImageUpload(ctx context.Context, projectId string, 
 func (c *SimpleClient) DeleteImage(ctx context.Context, projectId string, imageId string, reqEditors ...RequestEditorFn) (models.GoogleProtobufEmpty, error) {
 	var result models.GoogleProtobufEmpty
 	resp, err := c.Client.DeleteImage(ctx, projectId, imageId, reqEditors...)
+	if err != nil {
+		return result, err
+	}
+	defer resp.Body.Close()
+
+	rawBody, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return result, err
+	}
+
+	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
+		if err := json.Unmarshal(rawBody, &result); err != nil {
+			return result, err
+		}
+		return result, nil
+	}
+
+	// Parse error response
+	var errBody models.Error
+	_ = json.Unmarshal(rawBody, &errBody) // Best effort parse
+	return result, &ClientHttpError[models.Error]{
+		StatusCode: resp.StatusCode,
+		Body:       errBody,
+		RawBody:    rawBody,
+	}
+}
+
+// RenewImageUpload makes a POST request to /media/v1/projects/{project_id}/images/{image_id}/upload/renew and returns the parsed response.
+// RenewImageUpload
+// On success, returns the response body. On HTTP error, returns *ClientHttpError[models.Error].
+func (c *SimpleClient) RenewImageUpload(ctx context.Context, projectId string, imageId string, reqEditors ...RequestEditorFn) (models.ImagesV1ImageUpload, error) {
+	var result models.ImagesV1ImageUpload
+	resp, err := c.Client.RenewImageUpload(ctx, projectId, imageId, reqEditors...)
 	if err != nil {
 		return result, err
 	}
