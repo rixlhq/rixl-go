@@ -122,7 +122,7 @@ type ClientInterface interface {
 	UpdateVideoChaptersWithBody(ctx context.Context, projectId string, videoId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 	UpdateVideoChapters(ctx context.Context, projectId string, videoId string, body UpdateVideoChaptersJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 	// DeleteVideoChapter makes a DELETE request to /media/v1/projects/{project_id}/videos/{video_id}/chapters/{start_time_sec}
-	DeleteVideoChapter(ctx context.Context, projectId string, videoId string, startTimeSec string, reqEditors ...RequestEditorFn) (*http.Response, error)
+	DeleteVideoChapter(ctx context.Context, projectId string, videoId string, startTimeSec string, params *DeleteVideoChapterParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 }
 
 // UpdateVideoChapters2Params defines parameters for UpdateVideoChapters2.
@@ -131,6 +131,14 @@ type UpdateVideoChapters2Params struct {
 	ChaptersTitle *string `form:"chapters.title" json:"chapters.title"`
 	// chapters.start_time_sec (optional)
 	ChaptersStartTimeSec *float64 `form:"chapters.start_time_sec" json:"chapters.start_time_sec"`
+	// expected_revision (optional)
+	ExpectedRevision *string `form:"expected_revision" json:"expected_revision"`
+}
+
+// DeleteVideoChapterParams defines parameters for DeleteVideoChapter.
+type DeleteVideoChapterParams struct {
+	// expected_revision (optional)
+	ExpectedRevision *string `form:"expected_revision" json:"expected_revision"`
 }
 
 // UpdateVideoChapters2 makes a DELETE request to /media/v1/projects/{project_id}/videos/{video_id}/chapters
@@ -190,8 +198,8 @@ func (c *Client) UpdateVideoChapters(ctx context.Context, projectId string, vide
 
 // DeleteVideoChapter makes a DELETE request to /media/v1/projects/{project_id}/videos/{video_id}/chapters/{start_time_sec}
 // DeleteVideoChapter
-func (c *Client) DeleteVideoChapter(ctx context.Context, projectId string, videoId string, startTimeSec string, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewDeleteVideoChapterRequest(c.Server, projectId, videoId, startTimeSec)
+func (c *Client) DeleteVideoChapter(ctx context.Context, projectId string, videoId string, startTimeSec string, params *DeleteVideoChapterParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteVideoChapterRequest(c.Server, projectId, videoId, startTimeSec, params)
 	if err != nil {
 		return nil, err
 	}
@@ -250,6 +258,19 @@ func NewUpdateVideoChapters2Request(server string, projectId string, videoId str
 		}
 		if params.ChaptersStartTimeSec != nil {
 			if queryFrag, err := oapiCodegenParamsPkg.StyleParameter("chapters.start_time_sec", *params.ChaptersStartTimeSec, oapiCodegenParamsPkg.ParameterOptions{Style: "form", ParamLocation: oapiCodegenParamsPkg.ParamLocationQuery, Explode: true, Required: false, Type: "number", Format: "double", AllowReserved: false}); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+		}
+		if params.ExpectedRevision != nil {
+			if queryFrag, err := oapiCodegenParamsPkg.StyleParameter("expected_revision", *params.ExpectedRevision, oapiCodegenParamsPkg.ParameterOptions{Style: "form", ParamLocation: oapiCodegenParamsPkg.ParamLocationQuery, Explode: true, Required: false, Type: "string", Format: "int64", AllowReserved: false}); err != nil {
 				return nil, err
 			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
 				return nil, err
@@ -364,7 +385,7 @@ func NewUpdateVideoChaptersRequestWithBody(server string, projectId string, vide
 }
 
 // NewDeleteVideoChapterRequest creates a DELETE request for /media/v1/projects/{project_id}/videos/{video_id}/chapters/{start_time_sec}
-func NewDeleteVideoChapterRequest(server string, projectId string, videoId string, startTimeSec string) (*http.Request, error) {
+func NewDeleteVideoChapterRequest(server string, projectId string, videoId string, startTimeSec string, params *DeleteVideoChapterParams) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -398,6 +419,24 @@ func NewDeleteVideoChapterRequest(server string, projectId string, videoId strin
 	reqURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		queryValues := reqURL.Query()
+		if params.ExpectedRevision != nil {
+			if queryFrag, err := oapiCodegenParamsPkg.StyleParameter("expected_revision", *params.ExpectedRevision, oapiCodegenParamsPkg.ParameterOptions{Style: "form", ParamLocation: oapiCodegenParamsPkg.ParamLocationQuery, Explode: true, Required: false, Type: "string", Format: "int64", AllowReserved: false}); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+		}
+		reqURL.RawQuery = queryValues.Encode()
 	}
 
 	req, err := http.NewRequest("DELETE", reqURL.String(), nil)
@@ -538,9 +577,9 @@ func (c *SimpleClient) UpdateVideoChapters(ctx context.Context, projectId string
 // DeleteVideoChapter makes a DELETE request to /media/v1/projects/{project_id}/videos/{video_id}/chapters/{start_time_sec} and returns the parsed response.
 // DeleteVideoChapter
 // On success, returns the response body. On HTTP error, returns *ClientHttpError[models.Error].
-func (c *SimpleClient) DeleteVideoChapter(ctx context.Context, projectId string, videoId string, startTimeSec string, reqEditors ...RequestEditorFn) (models.VideosV1VideoChapters, error) {
+func (c *SimpleClient) DeleteVideoChapter(ctx context.Context, projectId string, videoId string, startTimeSec string, params *DeleteVideoChapterParams, reqEditors ...RequestEditorFn) (models.VideosV1VideoChapters, error) {
 	var result models.VideosV1VideoChapters
-	resp, err := c.Client.DeleteVideoChapter(ctx, projectId, videoId, startTimeSec, reqEditors...)
+	resp, err := c.Client.DeleteVideoChapter(ctx, projectId, videoId, startTimeSec, params, reqEditors...)
 	if err != nil {
 		return result, err
 	}
