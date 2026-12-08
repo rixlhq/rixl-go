@@ -136,6 +136,8 @@ type ClientInterface interface {
 	// SetCustomDomainWithBody makes a PUT request to /organizations/{org_id}/projects/v1/{project_id}/custom-domain
 	SetCustomDomainWithBody(ctx context.Context, orgId string, projectId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 	SetCustomDomain(ctx context.Context, orgId string, projectId string, body SetCustomDomainJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// VerifyCustomDomain makes a POST request to /organizations/{org_id}/projects/v1/{project_id}/custom-domain/verify
+	VerifyCustomDomain(ctx context.Context, orgId string, projectId string, reqEditors ...RequestEditorFn) (*http.Response, error)
 	// MoveProjectWithBody makes a POST request to /organizations/{org_id}/projects/v1/{project_id}/move
 	MoveProjectWithBody(ctx context.Context, orgId string, projectId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 	MoveProject(ctx context.Context, orgId string, projectId string, body MoveProjectJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -247,6 +249,20 @@ func (c *Client) SetCustomDomainWithBody(ctx context.Context, orgId string, proj
 // SetCustomDomain makes a PUT request to /organizations/{org_id}/projects/v1/{project_id}/custom-domain with application/json body
 func (c *Client) SetCustomDomain(ctx context.Context, orgId string, projectId string, body SetCustomDomainJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewSetCustomDomainRequest(c.Server, orgId, projectId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// VerifyCustomDomain makes a POST request to /organizations/{org_id}/projects/v1/{project_id}/custom-domain/verify
+// VerifyCustomDomain
+func (c *Client) VerifyCustomDomain(ctx context.Context, orgId string, projectId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewVerifyCustomDomainRequest(c.Server, orgId, projectId)
 	if err != nil {
 		return nil, err
 	}
@@ -582,6 +598,45 @@ func NewSetCustomDomainRequestWithBody(server string, orgId string, projectId st
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewVerifyCustomDomainRequest creates a POST request for /organizations/{org_id}/projects/v1/{project_id}/custom-domain/verify
+func NewVerifyCustomDomainRequest(server string, orgId string, projectId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+	pathParam0, err = oapiCodegenParamsPkg.StyleParameter("org_id", orgId, oapiCodegenParamsPkg.ParameterOptions{Style: "simple", ParamLocation: oapiCodegenParamsPkg.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", AllowReserved: false})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+	pathParam1, err = oapiCodegenParamsPkg.StyleParameter("project_id", projectId, oapiCodegenParamsPkg.ParameterOptions{Style: "simple", ParamLocation: oapiCodegenParamsPkg.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", AllowReserved: false})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/organizations/%s/projects/v1/%s/custom-domain/verify", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	reqURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", reqURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -941,6 +996,39 @@ func (c *SimpleClient) RemoveCustomDomain(ctx context.Context, orgId string, pro
 func (c *SimpleClient) SetCustomDomain(ctx context.Context, orgId string, projectId string, body SetCustomDomainJSONRequestBody, reqEditors ...RequestEditorFn) (models.ProjectV1Project, error) {
 	var result models.ProjectV1Project
 	resp, err := c.Client.SetCustomDomain(ctx, orgId, projectId, body, reqEditors...)
+	if err != nil {
+		return result, err
+	}
+	defer resp.Body.Close()
+
+	rawBody, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return result, err
+	}
+
+	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
+		if err := json.Unmarshal(rawBody, &result); err != nil {
+			return result, err
+		}
+		return result, nil
+	}
+
+	// Parse error response
+	var errBody models.Error
+	_ = json.Unmarshal(rawBody, &errBody) // Best effort parse
+	return result, &ClientHttpError[models.Error]{
+		StatusCode: resp.StatusCode,
+		Body:       errBody,
+		RawBody:    rawBody,
+	}
+}
+
+// VerifyCustomDomain makes a POST request to /organizations/{org_id}/projects/v1/{project_id}/custom-domain/verify and returns the parsed response.
+// VerifyCustomDomain
+// On success, returns the response body. On HTTP error, returns *ClientHttpError[models.Error].
+func (c *SimpleClient) VerifyCustomDomain(ctx context.Context, orgId string, projectId string, reqEditors ...RequestEditorFn) (models.ProjectV1Project, error) {
+	var result models.ProjectV1Project
+	resp, err := c.Client.VerifyCustomDomain(ctx, orgId, projectId, reqEditors...)
 	if err != nil {
 		return result, err
 	}

@@ -6,6 +6,7 @@ import (
 	"github.com/rixlhq/rixl-go/sdk/accesspolicies"
 	"github.com/rixlhq/rixl-go/sdk/apikeys"
 	"github.com/rixlhq/rixl-go/sdk/audiotracks"
+	"github.com/rixlhq/rixl-go/sdk/batchuploads"
 	"github.com/rixlhq/rixl-go/sdk/blog"
 	"github.com/rixlhq/rixl-go/sdk/chapters"
 	"github.com/rixlhq/rixl-go/sdk/clientcredentials"
@@ -54,6 +55,7 @@ type resources struct {
 	AccessPolicies          *accesspolicies.SimpleClient
 	APIKeys                 *apikeys.SimpleClient
 	AudioTracks             *audiotracks.SimpleClient
+	BatchUploads            *batchuploads.SimpleClient
 	Blog                    *blog.SimpleClient
 	Chapters                *chapters.SimpleClient
 	ClientCredentials       *clientcredentials.SimpleClient
@@ -135,6 +137,18 @@ func newResources(cfg config) (*resources, error) {
 			opts = append(opts, audiotracks.WithRequestEditorFn(edit))
 		}
 		if r.AudioTracks, err = audiotracks.NewSimpleClient(baseURL, opts...); err != nil {
+			return nil, err
+		}
+	}
+	{
+		opts := make([]batchuploads.ClientOption, 0, len(cfg.editors)+1)
+		if cfg.httpClient != nil {
+			opts = append(opts, batchuploads.WithHTTPClient(cfg.httpClient))
+		}
+		for _, edit := range cfg.editors {
+			opts = append(opts, batchuploads.WithRequestEditorFn(edit))
+		}
+		if r.BatchUploads, err = batchuploads.NewSimpleClient(baseURL, opts...); err != nil {
 			return nil, err
 		}
 	}
