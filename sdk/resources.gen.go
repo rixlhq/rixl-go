@@ -4,6 +4,7 @@ package sdk
 
 import (
 	"github.com/rixlhq/rixl-go/sdk/accesspolicies"
+	"github.com/rixlhq/rixl-go/sdk/activity"
 	"github.com/rixlhq/rixl-go/sdk/apikeys"
 	"github.com/rixlhq/rixl-go/sdk/audiotracks"
 	"github.com/rixlhq/rixl-go/sdk/batchuploads"
@@ -53,6 +54,7 @@ import (
 // one is reachable as client.<Resource>.
 type resources struct {
 	AccessPolicies          *accesspolicies.SimpleClient
+	Activity                *activity.SimpleClient
 	APIKeys                 *apikeys.SimpleClient
 	AudioTracks             *audiotracks.SimpleClient
 	BatchUploads            *batchuploads.SimpleClient
@@ -113,6 +115,18 @@ func newResources(cfg config) (*resources, error) {
 			opts = append(opts, accesspolicies.WithRequestEditorFn(edit))
 		}
 		if r.AccessPolicies, err = accesspolicies.NewSimpleClient(baseURL, opts...); err != nil {
+			return nil, err
+		}
+	}
+	{
+		opts := make([]activity.ClientOption, 0, len(cfg.editors)+1)
+		if cfg.httpClient != nil {
+			opts = append(opts, activity.WithHTTPClient(cfg.httpClient))
+		}
+		for _, edit := range cfg.editors {
+			opts = append(opts, activity.WithRequestEditorFn(edit))
+		}
+		if r.Activity, err = activity.NewSimpleClient(baseURL, opts...); err != nil {
 			return nil, err
 		}
 	}
