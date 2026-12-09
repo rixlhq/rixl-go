@@ -123,6 +123,8 @@ type ClientInterface interface {
 	GetStorageUsageHistory(ctx context.Context, params *GetStorageUsageHistoryParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 	// RefreshStorageUsage makes a POST request to /billing/v1/storage-usage/refresh
 	RefreshStorageUsage(ctx context.Context, params *RefreshStorageUsageParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// GetUsageStatus makes a GET request to /billing/v1/usage-status
+	GetUsageStatus(ctx context.Context, params *GetUsageStatusParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 }
 
 // GetBandwidthUsageParams defines parameters for GetBandwidthUsage.
@@ -161,6 +163,12 @@ type GetStorageUsageHistoryParams struct {
 
 // RefreshStorageUsageParams defines parameters for RefreshStorageUsage.
 type RefreshStorageUsageParams struct {
+	// org_id (optional)
+	OrgId *string `form:"org_id" json:"org_id"`
+}
+
+// GetUsageStatusParams defines parameters for GetUsageStatus.
+type GetUsageStatusParams struct {
 	// org_id (optional)
 	OrgId *string `form:"org_id" json:"org_id"`
 }
@@ -239,6 +247,20 @@ func (c *Client) GetStorageUsageHistory(ctx context.Context, params *GetStorageU
 // RefreshStorageUsage
 func (c *Client) RefreshStorageUsage(ctx context.Context, params *RefreshStorageUsageParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRefreshStorageUsageRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetUsageStatus makes a GET request to /billing/v1/usage-status
+// GetUsageStatus
+func (c *Client) GetUsageStatus(ctx context.Context, params *GetUsageStatusParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetUsageStatusRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -545,6 +567,51 @@ func NewRefreshStorageUsageRequest(server string, params *RefreshStorageUsagePar
 	return req, nil
 }
 
+// NewGetUsageStatusRequest creates a GET request for /billing/v1/usage-status
+func NewGetUsageStatusRequest(server string, params *GetUsageStatusParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/billing/v1/usage-status")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	reqURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		queryValues := reqURL.Query()
+		if params.OrgId != nil {
+			if queryFrag, err := oapiCodegenParamsPkg.StyleParameter("org_id", *params.OrgId, oapiCodegenParamsPkg.ParameterOptions{Style: "form", ParamLocation: oapiCodegenParamsPkg.ParamLocationQuery, Explode: true, Required: false, Type: "string", Format: "", AllowReserved: false}); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+		}
+		reqURL.RawQuery = queryValues.Encode()
+	}
+
+	req, err := http.NewRequest("GET", reqURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // ClientHttpError represents an HTTP error response.
 // The type parameter E is the type of the parsed error body.
 type ClientHttpError[E any] struct {
@@ -744,6 +811,39 @@ func (c *SimpleClient) GetStorageUsageHistory(ctx context.Context, params *GetSt
 func (c *SimpleClient) RefreshStorageUsage(ctx context.Context, params *RefreshStorageUsageParams, reqEditors ...RequestEditorFn) (models.BillingV1StorageUsage, error) {
 	var result models.BillingV1StorageUsage
 	resp, err := c.Client.RefreshStorageUsage(ctx, params, reqEditors...)
+	if err != nil {
+		return result, err
+	}
+	defer resp.Body.Close()
+
+	rawBody, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return result, err
+	}
+
+	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
+		if err := json.Unmarshal(rawBody, &result); err != nil {
+			return result, err
+		}
+		return result, nil
+	}
+
+	// Parse error response
+	var errBody models.Error
+	_ = json.Unmarshal(rawBody, &errBody) // Best effort parse
+	return result, &ClientHttpError[models.Error]{
+		StatusCode: resp.StatusCode,
+		Body:       errBody,
+		RawBody:    rawBody,
+	}
+}
+
+// GetUsageStatus makes a GET request to /billing/v1/usage-status and returns the parsed response.
+// GetUsageStatus
+// On success, returns the response body. On HTTP error, returns *ClientHttpError[models.Error].
+func (c *SimpleClient) GetUsageStatus(ctx context.Context, params *GetUsageStatusParams, reqEditors ...RequestEditorFn) (models.BillingV1UsageStatus, error) {
+	var result models.BillingV1UsageStatus
+	resp, err := c.Client.GetUsageStatus(ctx, params, reqEditors...)
 	if err != nil {
 		return result, err
 	}
